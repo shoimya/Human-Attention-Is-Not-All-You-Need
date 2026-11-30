@@ -1,20 +1,249 @@
-METHODS AT A GLANCE
-Which models each method uses, its temperature and seed, and how big its context window gets.
-Checked against the code on branch SC.V1 on 24 November 2026.
+METHODS AND RESULTS
+What we tried, in order, what each method scored on the 58 Who&When Hand-Crafted runs, and how each one is set up.
+Checked against the code on branch SC.V1 and the logs in "Logs used in Final Report" on 29 November 2026.
 
 
 THE SHORT VERSION
 -----------------
-Every method runs on Ollama 0.35.1 with thinking switched off, and every method uses temperature 0.7.
+Each method reads a failed run and names one step as the decisive step. We score it two ways. Exact means it named
+the labelled step. Within 2 means it landed no more than two steps away.
 
-The first round of runs uses qwen3.5:9b for the main roles and qwen3.5:2b for judges.
-The second round swaps in qwen3.8:27b. The qwen3.8 notebooks change the model names and nothing in the method.
+The best result so far is one-shot on qwen3.8:27b, with 17 exact and 21 within 2 out of 58.
+That still loses to a dumb baseline. Guessing step 6 on every run gets 22 within 2.
 
-Seeds are not the same everywhere. Four methods start from 41 or 42. Standard debate starts from 50.
+Every method falls apart on long runs. On the 15 runs of 80 steps or more, no method gets more than 2 within 2.
 
-Two methods can't fit the whole run in their context window on some runs, so the model never sees all of it.
-Standard debate is the worst case, with four runs affected. Prover-estimator debate misses one.
-The details are at the bottom.
+The models also lean towards the first few steps. One-shot and binary search name step 0 or step 1 on 14 to 18 runs,
+and step 0 is the task itself, so it is never the answer.
+
+With 58 runs the confidence intervals are wide and they overlap. We can't yet say any method beats another for sure.
+
+
+WHAT WE DID, STEP BY STEP
+-------------------------
+1. Set up the project. Ollama runs from inside the repo, and settings.py holds the model names. data.py downloads
+   Who&When and splits it. Run 36 is the pilot, and all 58 Hand-Crafted runs are the test set.
+
+2. Built one-shot on qwen3.5:9b. The prompt went through three versions. In October we ran runs 2, 30, 33, 45 and 47
+   with thinking on and off. We chose thinking off, and every method since runs with it off.
+   The full 58-run test gave 12 exact and 19 within 2.
+
+3. Built single critique on qwen3.5:9b, with qwen3.5:2b as the judge. It got 9 exact and 17 within 2, a little
+   worse than one-shot. The critic moved the answer off step 0 and step 1 more often, but it didn't add hits.
+
+4. A teammate built standard debate on qwen3.5:9b, with qwen3.5:2b as the judge. It got 10 exact and 15 within 2.
+   Its per-run logs aren't in the final-report folder, so it has no row in the tables below.
+
+5. Tried The Blame Chain, a second version of it, and The Interrogation Room. None made the cut. Their code and
+   notebooks are in Archive/ and they are not part of the comparison.
+
+6. Aybars built prover-estimator debate, the paper's protocol, as ticket 04. Its notebook runs all 58 runs.
+   Its results aren't in the final-report folder yet.
+
+7. Moved to a stronger model, qwen3.8:27b, and changed nothing else. One-shot on it got 17 exact and 21 within 2,
+   the best so far. It took 10.6 hours on Kaggle.
+
+8. Found that run 14's context window came out too small. Run 14 is mostly numbers, so it packs more text into each
+   token than the window rule expected. The qwen3.8 notebooks now size windows at 2.5 characters per token, which
+   fixes it.
+
+9. Built single critique for qwen3.8. The proposer and critic use the 27B and the judge uses qwen3.5:9b.
+   The notebook is ready but its results aren't in yet.
+
+10. Rebuilt binary search from the Who&When paper, using the authors' prompt word for word. On qwen3.8:27b it got
+    7 exact and 14 within 2, the lowest score here, but it was also the cheapest, at 2.4 hours. A 9B notebook is
+    built and its results aren't in yet.
+
+
+RESULTS
+-------
+Out of 58 runs. The ranges are 95% confidence intervals using the Wilson method.
+
+Method                       Model             Exact            Within 2         Calls   Tokens read   Tokens written   Hours
+One-shot                     qwen3.5:9b        12  12 to 33%    19  22 to 46%     535    10,476,365          159,584     2.6
+Single critique              qwen3.5:9b + 2b    9   8 to 27%    17  19 to 42%     480     9,466,756          274,344     4.0
+Standard debate              qwen3.5:9b + 2b   10  10 to 29%    15  16 to 38%     no per-run logs here
+Prover-estimator debate      qwen3.5:9b + 2b   no results here yet
+One-shot                     qwen3.8:27b       17  19 to 42%    21  25 to 49%     555    11,008,355          406,714    10.6
+Binary search                qwen3.8:27b        7   6 to 23%    14  15 to 37%     309     2,187,520            3,750     2.4
+
+Baselines, with no model at all
+Random step                                    4.2%             17.8%
+Always step 6                                                   22  27 to 51%
+Always step 4 or always 8                       9   8 to 27%
+Who&When paper, binary search, GPT-4o          6.9%             19.0%
+
+By run length, as within 2 out of the runs in each group, with exact in brackets
+Method                       Model             Under 30, 24 runs   30 to 79, 19 runs   80 or more, 15 runs
+One-shot                     qwen3.5:9b        13 [10]             4 [1]               2 [1]
+Single critique              qwen3.5:9b + 2b   12 [7]              3 [1]               2 [1]
+One-shot                     qwen3.8:27b       14 [13]             5 [3]               2 [1]
+Binary search                qwen3.8:27b        9 [5]              3 [2]               2 [0]
+
+Answers at step 0 or step 1
+One-shot 9B 16 runs, single critique 9B 5, one-shot 27B 14, binary search 27B 18, of which 17 are step 0.
+
+Replies that weren't valid JSON
+One-shot 9B 5, single critique 9B 7, one-shot 27B 18, binary search 27B 0. None of them stopped a run.
+
+
+EVERY RUN: WHAT EACH METHOD ANSWERED
+------------------------------------
+Actual is the labelled decisive step. A * after an answer means exactly right. A + means within 2 but not exact.
+OS is one-shot, SC is single critique, BS is binary search. 9B is qwen3.5:9b and 27B is qwen3.8:27b.
+Standard debate and prover-estimator debate are left out because their per-run logs aren't here.
+
+Run  Steps  Actual   OS-9B   SC-9B  OS-27B  BS-27B
+  1     29      12     12*     12*     12*       4
+  2     86       4      46      85       1      24
+  3     93      32      51      29       1       0
+  4     17       8       4       4       4       4
+  5     20      12       9       4      16     10+
+  6      8       5      4+      4+      5*      6+
+  7     25       8       4      12       1       0
+  8    129       8       1      8*      16      19
+  9     95      25       1       2       1     23+
+ 10     44       9      12      12      12       0
+ 11    130      24       1       9      30       5
+ 12     20      16      12       0      12      10
+ 13     53      12       2      17       1     14+
+ 14     32      14      28      28      28      26
+ 15    129       8       1       3       1       0
+ 16     21      15       8       9       9       0
+ 17     37       8      16      25      8*      8*
+ 18     31      16       4       4      30      30
+ 19     69      50       4      12      17       3
+ 20     67       3       0       7      47      34
+ 21     25       4      4*      10      24      12
+ 22     24       4      12      5+      16      23
+ 23     74       8      73       1       1       0
+ 24      5       1      1*      1*      1*      1*
+ 25     20      18      13      14     17+     19+
+ 26     33      32       8       8      13       3
+ 27     51       4      50      20      12      23
+ 28     32       8      8*      8*      9+      8*
+ 29     13      12       4       4     12*       6
+ 30    121      82       1       8      66      67
+ 31     32       9      8+      8+      8+      30
+ 32     12       6      4+      4+       9      6*
+ 33      9       8       4       4       4       3
+ 34      5       4      4*      4*      4*       0
+ 35     44      12      34       8       9       6
+ 36     91       9      8+      8+      8+       6
+ 37     59       4       0      5+      4*       0
+ 38     52       3      1+      29       8       0
+ 39     49      30       1       1       4       0
+ 40     17      16     16*       4     16*       5
+ 41     83       8       1      16       5       0
+ 42     32      29     28+       4     29*       0
+ 43     16      12       8     12*     12*     12*
+ 44    124      39       1       4       1       0
+ 45     21      20     19+     19+       1       2
+ 46    130      32       1      13       1       5
+ 47     67      51      12      13      59      59
+ 48      5       4      4*      4*      4*      4*
+ 49     16      12     12*     12*     12*     12*
+ 50    113       5       1       9      5*       0
+ 51    123       5       0       2       1      4+
+ 52     21       4      4*      4*      4*       0
+ 53     28      24       1       1     24*      21
+ 54     19      15     15*      11     15*     17+
+ 55     40      18       4       4       4      36
+ 56    129       4      4*      89       1       0
+ 57     17      12     12*     10+     12*       9
+ 58    106      22       4       4       1       0
+
+No method got within 2 on 26 of the 58 runs. Every method got within 2 on only 5, runs 6, 24, 28, 48 and 49,
+and all five are short.
+
+
+EVERY RUN: TOKENS READ AND WRITTEN
+----------------------------------
+Read counts every token the model took in, over all its calls for that run. One-shot sends the whole run on every
+call, 5 or 10 times. Binary search sends the whole run once and then about half as much each round, so it reads
+roughly a fifth of what one-shot does. Written counts every token the model generated.
+
+     One-shot 9B          Single critique 9B   One-shot 27B         Binary search 27B
+Run  read      written    read      written    read      written    read      written
+  1   43,570       560     79,873     3,052     87,160     5,509     19,380        63
+  2  265,230     2,629    240,232     2,876    265,250     3,272     52,858        78
+  3  330,800     2,158    199,198     6,572    330,820     7,938     68,842        76
+  4   65,770     1,510     60,657     2,472     65,790     3,324     15,266        47
+  5   54,200     5,989     45,856     9,958     54,220    19,251      9,015        51
+  6   14,595       773     27,901     5,917     29,210     3,359      5,160        39
+  7  108,930     1,586     99,381     5,497    108,950     4,747     22,613        60
+  8  465,990     3,919    420,850     2,574    466,010     5,854     88,932        86
+  9  313,510     3,843    283,665     2,432    313,530     4,353     74,764        78
+ 10   80,905       600    147,120     4,277    161,830     5,738     32,332        77
+ 11  301,420     1,700    272,784     3,714    301,440     6,651     62,044        86
+ 12   73,630     3,428     67,747     3,756     73,650    22,570     14,720        60
+ 13  147,910     4,948    134,752     4,929    147,930     3,235     26,508        73
+ 14  311,990     6,899    219,299     3,284    312,010    11,576     38,128        60
+ 15  197,405       901    356,890     3,001    394,830     3,933     84,915        94
+ 16   96,290     1,463     78,176     3,905     96,310     6,282     19,246        60
+ 17  159,680     5,995    112,784     7,079    159,700     8,795     31,465        65
+ 18   56,645       678     80,245     5,881    113,310     7,899     20,198        47
+ 19  249,660     4,504    125,370    10,098    249,680     5,347     52,364        69
+ 20  383,440     4,608    346,569     6,420    383,460     4,715    104,653        86
+ 21   89,620     2,199     82,064     3,083     89,640     6,811     18,485        47
+ 22   77,450     1,512     71,112     2,673     77,470     3,330     14,566        52
+ 23  213,770     9,748    193,866     5,357    213,790     5,110     41,981        88
+ 24   18,070     1,610     13,503     2,964      9,045     1,936      5,174        39
+ 25   80,360     4,264     73,790     3,380     40,190     2,015     14,837        52
+ 26   81,890     1,484     75,160     6,128     81,910     3,964     21,778        60
+ 27  169,540     2,486    154,109     5,102    169,560     3,269     32,721        74
+ 28  110,590     7,272    100,974     3,396    110,610     6,488     23,474        64
+ 29   29,530       672     36,188     7,642     59,080     6,489     10,863        39
+ 30  799,930     1,610    721,538     3,613    799,950     6,663    111,827        91
+ 31  101,540     2,900     82,364     3,992    101,560     3,696     18,715        65
+ 32   44,290     1,526     36,722     7,859     44,310     4,744      7,319        47
+ 33   44,620     1,411     41,647     2,338     44,640     6,505      8,640        34
+ 34   19,650       798     28,471     2,319     19,660     2,884      6,495        33
+ 35  135,090     1,346    123,129     4,299    135,110     6,049     25,625        63
+ 36  190,315       750    305,890     6,301    380,650    21,016     95,563        89
+ 37  176,230     1,907    160,174     6,408    176,250     6,110     35,414        78
+ 38  268,760     1,553    243,332     3,350    268,780     3,254     45,304        78
+ 39  165,070     1,405    150,057     4,115    165,090     5,370     34,248        68
+ 40   91,060     1,540     83,364     4,629     91,080     6,807     18,887        47
+ 41  272,450     2,000    246,594     2,146    272,470    19,520     56,665        76
+ 42  114,220     1,807     92,566     3,884    114,240    11,367     22,362        60
+ 43   49,090     3,706     35,253     4,770     49,110    23,593      8,640        47
+ 44  322,380     7,343    259,041     5,190    322,400     3,087     66,333        88
+ 45   70,380     1,414     50,293     7,144     70,400    10,391     16,054        52
+ 46  422,880     2,734    382,123     3,853    422,900     3,955     86,586        81
+ 47  136,590     2,612    124,329     4,984     68,305     1,473     26,289        78
+ 48   35,830     1,594     26,029     2,962     17,925     2,431      6,143        25
+ 49   53,340       986     54,777     5,134    106,700    13,050     20,740        52
+ 50  382,710     3,068    346,008     4,265    382,730     4,724     78,781        81
+ 51  613,450     1,681    553,642     5,043    613,470     2,853     95,627        90
+ 52   83,910     1,457     77,041     5,552     83,930     3,029     17,419        55
+ 53   86,670     2,197     79,506     5,201     86,690     7,126     15,213        65
+ 54   56,230     3,630     46,234     9,339     56,250     7,851      9,342        52
+ 55  107,150     2,035     97,974     7,339    107,170    13,038     20,056        78
+ 56  575,870     7,354    404,210     4,825    575,890     3,997    108,621        79
+ 57   61,750     5,247     50,615     3,446     61,770    11,244     10,988        47
+ 58  402,520     2,035    363,718     2,625    402,540     7,127     86,342        81
+Total 10,476,365 159,584 9,466,756 274,344 11,008,355 406,714 2,187,520   3,750
+
+
+WHAT THE NUMBERS SAY
+--------------------
+The step-6 baseline is the uncomfortable result. It beats every method on within 2. The labelled steps bunch up
+between 4 and 8, so a fixed guess there does well, and the report has to show it next to every table.
+
+The bigger model helped one-shot by 5 exact and 2 within 2. All of that came from runs under 80 steps.
+On runs of 80 steps or more the 27B did exactly as well as the 9B, 1 exact and 2 within 2.
+
+Single critique didn't beat one-shot on the 9B. It did cut the step 0 and step 1 answers from 16 to 5,
+so the critic catches that lean even if it doesn't land on the right step instead.
+
+Binary search makes the early-step lean worse. A model that leans towards the upper half gets pushed there again
+every round, and 17 runs ended on step 0. When the right half was the lower one, the 27B picked it only 44% of the
+time. That is worse than a coin flip.
+
+Long runs are where reading time matters most, and they are where every method fails. The professor asked us to beat
+binary search on runs of 80 steps or more. That bar is 0 exact and 2 within 2, and nothing we have clears it
+by more than one run.
 
 
 THE MODELS
@@ -25,22 +254,10 @@ qwen3.5:2b               2B     Q8_0           0689d44085e0
 qwen3.5:9b-q4_K_M        9B     Q4_K_M         56671c2ab938   same file as qwen3.5:9b, under a fixed tag
 qwen3.8:27b-q4_K_M       27B    Q4_K_M         25b843619e94
 
-The project's two defaults live in settings.py. DEBATER_MODEL is qwen3.5:9b and JUDGE_MODEL is qwen3.5:2b.
+Every method runs on Ollama 0.35.1 with thinking switched off, and every method uses temperature 0.7.
+settings.py holds the two defaults. DEBATER_MODEL is qwen3.5:9b and JUDGE_MODEL is qwen3.5:2b.
+The qwen3.8 notebooks change those names before importing a method and change nothing else.
 Each notebook checks the file ID after downloading a model and warns if it got a different file.
-
-
-HOW BIG THE CONTEXT WINDOW GETS
--------------------------------
-Most methods share one rule, in runV2.py. Before each call it estimates the prompt's size, adds 25% to be safe,
-adds room for the reply, and rounds up to a multiple of 8,192 tokens. The window never goes above 65,536 on the
-Mac or 131,072 on Kaggle. The longest run is about 80,000 tokens, so it fits on Kaggle.
-
-The estimate assumes 3.6 characters per token. That's fine for most runs. Run 14 is full of numbers and packs about
-1.95 characters into each token, so at 3.6 its window comes out too small. Some notebooks therefore set the estimate
-to 2.5, which fixes run 14 and costs a little extra memory on about ten other runs.
-
-Standard debate doesn't use the shared rule. It sizes its own windows at 3.0 characters per token and caps them at
-49,152 tokens, on the Mac and on Kaggle alike. That cap is too low for the longest runs.
 
 
 EACH METHOD
@@ -49,7 +266,7 @@ One-shot, one_shot.py
     Model        qwen3.5:9b, from settings
     Temperature  0.7
     Seed         call 1 uses 42, call 2 uses 43, and so on up to 51
-    Calls        up to 10, and it stops after 5 if all 5 named the same step
+    Calls        up to 10, and it stops after 5 if all 5 named the same step; the most-named step wins
     Reply room   4,096 tokens
     Window       shared rule
 
@@ -88,24 +305,36 @@ Binary search, binarysearch.py
     Window       shared rule; each call only reads the steps still in play, so later calls are small
 
 
-EACH NOTEBOOK
--------------
-All notebooks run the test split, all 58 runs, and keep the method's own temperature and seed.
-The qwen3.5 runs log to runs/<method>/<date>/ and the qwen3.8 runs to runs/<method>_qwen38/<date>/.
+WHERE THE METHODS DON'T MATCH
+-----------------------------
+The team agreed to keep the definition and the judge prompts the same everywhere. They aren't yet.
 
-Notebook                          Models                                     Size estimate  Stop time  Memory check  Download retries
-One-Shot-Kaggle                   qwen3.5:9b                                 3.6            no         no            no
-One-Shot-Qwen38-Kaggle            qwen3.8:27b                                2.5            10.5 h     yes           no
-Single-Critique-Kaggle            qwen3.5:9b, judge qwen3.5:2b               3.6            no         no            no
-Single-Critique-Qwen38-Kaggle     qwen3.8:27b, judge qwen3.5:9b              2.5            10.5 h     yes           yes
-Standard-Debate-Kaggle            qwen3.5:9b, judge qwen3.5:2b               own rule       no         no            no
-Prover-Estimator-Debate-Kaggle    qwen3.5:9b, judge qwen3.5:2b               3.6            10.5 h     no            no
-Binary-Search-Kaggle              qwen3.5:9b                                 2.5            no         no            yes
-Binary-Search-Qwen38-Kaggle       qwen3.8:27b                                2.5            10.5 h     yes           yes
+The definition. One-shot, single critique and standard debate use one sentence: the decisive step is the step where,
+had it been done right, the run would not have failed, and a later step that only follows from an earlier mistake
+doesn't count. Prover-estimator debate uses a longer version. It says Step 0 is the task, lists the kinds of mistake
+to look for, and says tracebacks and slowness don't count on their own. Binary search uses the authors' prompt,
+which asks for "the most critical mistake" and gives no definition.
 
-The stop time keeps a notebook from starting new runs late in Kaggle's 12-hour session, so it can still save its logs.
-The memory check loads the 27B model before the first run and stops the notebook if the model doesn't fit on the GPU.
-Download retries try the Who&When download again if Kaggle's network drops for a moment.
+The question. One-shot and single critique's proposer ask for "the first step where the run went wrong", while their
+system prompts ask for the decisive step. Asking for the first step may feed the step 0 and step 1 answers.
+
+The seeds. Four methods start from 41 or 42. Standard debate starts from 50.
+
+The ±2 hint. No method tells the model it will be scored within 2. That one at least is the same everywhere.
+
+
+HOW BIG THE CONTEXT WINDOW GETS
+-------------------------------
+Most methods share one rule, in runV2.py. Before each call it estimates the prompt's size, adds 25% to be safe,
+adds room for the reply, and rounds up to a multiple of 8,192 tokens. The window never goes above 65,536 on the
+Mac or 131,072 on Kaggle. The longest run is about 80,000 tokens, so it fits on Kaggle.
+
+The estimate assumes 3.6 characters per token. That works for most runs. Run 14 is full of numbers and packs about
+1.95 characters into each token, so at 3.6 its window comes out too small. The qwen3.8 notebooks and both binary
+search notebooks set the estimate to 2.5. That fixes run 14 and costs a little extra memory on about ten other runs.
+
+Standard debate doesn't use the shared rule. It sizes its own windows at 3.0 characters per token and caps them at
+49,152 tokens, on the Mac and on Kaggle alike. That cap is too low for the longest runs.
 
 
 WHERE THE WINDOW IS TOO SMALL
@@ -114,11 +343,41 @@ These numbers use real token counts from the qwen3.8 one-shot logs.
 
 Standard debate cuts off runs 14, 30, 51 and 56. Run 14 is 31,201 tokens against a 24,576-token window. Runs 30, 51
 and 56 are 79,995, 61,347 and 57,589 tokens, all above the 49,152 cap. Run 8 is 46,601 tokens before any debate text
-is added, so it probably goes over too. On these runs the debaters and the judge argue about a run they can't fully see,
-which may explain why standard debate found nothing on runs of 80 steps or more.
+is added, so it probably goes over too. On these runs the debaters and the judge argue about a run they can't fully
+see, which may explain why standard debate found nothing on runs of 80 steps or more.
 
 Prover-estimator debate cuts off run 14. Its 31,201 tokens don't fit the 24,576-token window the 3.6 estimate gives.
 Setting the estimate to 2.5 in its notebook would fix it.
 
-One-shot and single critique fit every run. On run 14 their reply room drops to about 1,567 tokens, which cut some long
-replies in the qwen3.8 one-shot run. The qwen3.8 notebooks use 2.5, which gives every reply its full room.
+One-shot and single critique fit every run. On the 9B runs, which used 3.6, run 14's reply room dropped to about
+1,567 tokens. The qwen3.8 notebooks use 2.5, which gives every reply its full room.
+
+Binary search on the 27B cut nothing. Seven runs needed windows above 65,536 tokens, runs 8, 15, 30, 46, 51, 56 and
+58, so binary search on those runs only works on Kaggle.
+
+
+EACH NOTEBOOK
+-------------
+All notebooks run the test split, all 58 runs, and keep the method's own temperature and seed.
+The qwen3.5 runs log to runs/<method>/<date>/ and the qwen3.8 runs to runs/<method>_qwen38/<date>/.
+
+Notebook                          Models                          Size estimate  Stop time  Memory check  Download retries  Results
+One-Shot-Kaggle                   qwen3.5:9b                      3.6            no         no            no                in
+One-Shot-Qwen38-Kaggle            qwen3.8:27b                     2.5            10.5 h     yes           no                in
+Single-Critique-Kaggle            qwen3.5:9b, judge qwen3.5:2b    3.6            no         no            no                in
+Single-Critique-Qwen38-Kaggle     qwen3.8:27b, judge qwen3.5:9b   2.5            10.5 h     yes           yes               not yet
+Standard-Debate-Kaggle            qwen3.5:9b, judge qwen3.5:2b    own rule       no         no            no                totals only
+Prover-Estimator-Debate-Kaggle    qwen3.5:9b, judge qwen3.5:2b    3.6            10.5 h     no            no                not yet
+Binary-Search-Kaggle              qwen3.5:9b                      2.5            no         no            yes               not yet
+Binary-Search-Qwen38-Kaggle       qwen3.8:27b                     2.5            10.5 h     yes           yes               in
+
+The stop time keeps a notebook from starting new runs late in Kaggle's 12-hour session, so it can still save its logs.
+The memory check loads the 27B model before the first run and stops the notebook if the model doesn't fit on the GPU.
+Download retries try the Who&When download again if Kaggle's network drops for a moment.
+
+
+STILL MISSING
+-------------
+Per-run logs for standard debate, so it can join the per-run tables.
+Results for prover-estimator debate, single critique on qwen3.8, and binary search on qwen3.5:9b.
+Standard debate and prover-estimator debate on qwen3.8, which have no notebooks yet.
