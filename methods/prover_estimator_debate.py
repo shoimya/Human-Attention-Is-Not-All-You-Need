@@ -38,7 +38,9 @@ Where we differ from the paper (report these):
       them, so a run can still show where the estimator was inconsistent.
     - The parts are consecutive ranges of steps, so a decomposition is a list of cut points. The prover is told each
       cut's allowed range. If its cuts break the limit on both tries, they are moved to the nearest allowed values and
-      the log says so (CUTS MOVED), instead of failing the run.
+      the log says so (CUTS MOVED), instead of failing the run. If they are not usable at all on both tries (most
+      often an empty list), the claim is cut evenly instead, then kept within the limit, and the log says CUTS MOVED
+      from [] to the cuts used. This came in after the run of 2026-11-26, where it failed 8 of 58 runs.
     - The prover's turn includes a short argument for the estimator to read. In the paper the subclaims carry it.
     - Step 0 is the task, not an agent's action, so the opening claim covers steps 1 to the last step.
     - At the leaf the judge reads the step itself, so the prover gives no leaf answers (the paper's bits u). From one
@@ -620,18 +622,27 @@ def problem_with_prover_answer(answer: dict, candidates: list[dict], rounds_left
 
 
 def prover_answer_with_cuts_moved(answer: dict, candidates: list[dict], rounds_left: int) -> dict | None:
-    """Return the prover's answer with its cuts moved to the nearest allowed values, or None if the cuts cannot be
-    moved: the pick or direction is not allowed, or the cuts are not a list of the right number of step numbers."""
+    """Return the prover's answer with its cuts moved to the nearest allowed values, or None if the pick or direction
+    is not allowed. Cuts that are not a list of the right number of step numbers (often an empty list) are replaced by
+    even cuts, which are then moved within the limit like any others."""
     if len(candidates) > 1 and answer.get("next_part") not in range(1, len(candidates) + 1):
         return None
     if answer.get("direction") not in DirectionValues:
         return None
     claim = chosen_claim(answer, candidates)
-    cuts = answer.get("cuts")
-    if (steps_in(claim) < 2 or not isinstance(cuts, list) or len(cuts) != number_of_parts(claim) - 1
-            or not all(isinstance(cut, int) for cut in cuts)):
+    if steps_in(claim) < 2:
         return None
-    return {**answer, "cuts": nearest_allowed_cuts(claim, cuts, rounds_left), "cuts_moved_from": cuts}
+    cuts = answer.get("cuts")
+    usable = (isinstance(cuts, list) and len(cuts) == number_of_parts(claim) - 1
+              and all(isinstance(cut, int) and not isinstance(cut, bool) for cut in cuts))
+    starting_cuts = cuts if usable else even_cuts(claim)
+    return {**answer, "cuts": nearest_allowed_cuts(claim, starting_cuts, rounds_left), "cuts_moved_from": cuts}
+
+
+def even_cuts(claim: dict) -> list[int]:
+    """Return cuts that split the claim's steps into parts of (nearly) equal size, for example 1-14 | 15-28 for 1 to 28."""
+    parts = number_of_parts(claim)
+    return [claim["first"] - 1 + (steps_in(claim) * number) // parts for number in range(1, parts)]
 
 
 def problem_with_cuts(cuts, claim: dict, rounds_left: int) -> str | None:
@@ -681,7 +692,7 @@ def result_lines(run: data.Trajectory, depth: int, opening: dict | None, levels:
             parts_text = " | ".join(f"{part['first']}-{part['last']}" for part in level["parts"])
             line += f"; parts {parts_text}"
         if "cuts_moved" in level:
-            line += f"; CUTS MOVED from {level['cuts_moved'][0]} to {level['cuts_moved'][1]} (prover broke the limit twice)"
+            line += f"; CUTS MOVED from {level['cuts_moved'][0]} to {level['cuts_moved'][1]} (the prover's cuts were unusable twice)"
         if "probabilities" in level:
             probabilities_text = ", ".join(f"{name} {value:.2f}" for name, value in level["probabilities"].items())
             # Here we check the paper's consistency: P(at least one part) should match the estimate for the claim.

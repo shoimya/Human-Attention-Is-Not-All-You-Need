@@ -250,6 +250,33 @@ def test_a_prover_that_breaks_the_limit_twice_has_its_cut_moved_and_the_run_goes
     assert "parts 1-8 | 9-16; CUTS MOVED from [3] to [8]" in log_text_of(tmp_path)
 
 
+def test_a_prover_that_gives_no_cuts_twice_has_the_claim_cut_evenly(monkeypatch, tmp_path):
+    """Run 1 of 2026-11-26 failed this way: two replies with "cuts": [] for steps 1 to 9. Now 1-9 is cut at 4."""
+    script = a_prover_script()
+    script["prover"] = [prover_says("ABOUT_RIGHT", cuts=[]), prover_says("ABOUT_RIGHT", cuts=[])] + script["prover"][1:]
+    calls = fake_models(monkeypatch, script)
+
+    answer = debate.run_prover_estimator_debate(make_run(), run_number=0, log_folder=tmp_path)
+
+    assert answer == 3
+    assert "is not a list of 1 step number" in calls[3]["question"]
+    assert "parts 1-4 | 5-9; CUTS MOVED from [] to [4]" in log_text_of(tmp_path)
+
+
+@pytest.mark.parametrize("claim, rounds_left, expected", [
+    ({"first": 1, "last": 9}, 4, [4]),          # 1-4 | 5-9
+    ({"first": 15, "last": 27}, 4, [20]),       # 15-20 | 21-27
+    ({"first": 1, "last": 28}, 5, [14]),        # 1-14 | 15-28
+    ({"first": 1, "last": 16}, 4, [8]),         # the only cut allowed
+])
+def test_cuts_that_cannot_be_used_become_even_cuts_within_the_limit(claim, rounds_left, expected):
+    for unusable in ([], [-1, 5], ["4"], None, [True]):
+        repaired = debate.prover_answer_with_cuts_moved(
+            {"direction": "ABOUT_RIGHT", "cuts": unusable}, [{**claim, "estimate": 0.5}], rounds_left)
+        assert repaired["cuts"] == expected
+        assert debate.problem_with_cuts(repaired["cuts"], claim, rounds_left) is None
+
+
 def test_a_reply_that_is_not_json_twice_still_fails_the_run(monkeypatch, tmp_path):
     """Only cuts are moved: two broken replies still end the run (rule 11)."""
     script = a_prover_script()
