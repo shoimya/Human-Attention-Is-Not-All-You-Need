@@ -19,10 +19,21 @@ How one run goes:
              with the estimator's probability for the claim.
     Choice   The prover picks the part to go into (the paper's index j) in its next turn, and gives its direction on
              the estimator's probability for that part (the marginal: every combination that includes it).
-    Leaf     When the chosen part has one step, the judge sees only the task (Step 0) and that step, never the debate,
-             and says whether it is a decisive step (the paper's human oracle).
-Answer: the step the debate reached, whatever the judge says (informatics.md, decision E: "still answer that step").
-The judge's verdict is logged and decides the last round's reward, as the paper's oracle does.
+    Leaf     When the chosen part has one step, the judge reads the whole run and the whole debate, as standard
+             debate's judge does, says whether that step is the decisive step and, if not, names the step that is.
+Answer: the step the debate reached if the judge calls it DECISIVE, and the judge's step if it calls it NOT_DECISIVE.
+If the judge's step is unusable twice, the answer falls back to the step the debate reached and the log says so.
+The log also scores the step the debate reached on its own, so the report can tell the debate's share from the judge's.
+The judge's verdict also decides the last round's reward, as the paper's oracle does.
+
+Kept the same as standard debate (since 2026-12-06), so the two debates differ only in how they debate:
+    - The definition of the decisive step is standard debate's, word for word (also one-shot's and single critique's).
+    - The judge reads the whole run and the debate (the prover's claims, cuts and arguments, and the estimator's
+      probabilities), not the debaters' private reasoning.
+    - The judge decides when it disagrees with the debate, as standard debate's judge decides when the debaters have
+      not agreed. Until 2026-12-06 the answer was the step the debate reached, whatever the judge said (decision E).
+    - The judge model follows standard debate's: qwen3.5:2b with the 9B debaters, and qwen3.5:9b-q4_K_M with
+      qwen3.8:27b (set in the Qwen38 notebook).
 
 What each role remembers: every call is fresh, so the prover is shown its own last EarlierTurnsShownToProver turns
 (its cuts, its arguments and the estimator's numbers for its parts) and is asked to stay
@@ -43,8 +54,8 @@ Where we differ from the paper (report these):
       from [] to the cuts used. This came in after the run of 2026-11-26, where it failed 8 of 58 runs.
     - The prover's turn includes a short argument for the estimator to read. In the paper the subclaims carry it.
     - Step 0 is the task, not an agent's action, so the opening claim covers steps 1 to the last step.
-    - At the leaf the judge reads the step itself, so the prover gives no leaf answers (the paper's bits u). From one
-      step and the task, the judge can see whether the step was wrong, but not whether the run would have recovered.
+    - At the leaf the judge reads the step itself, so the prover gives no leaf answers (the paper's bits u). Unlike the
+      paper's oracle, the judge also reads the whole run and the debate, to match standard debate.
     - The prover is shown the debate so far; in the paper the prover is one fixed strategy, which a sampled, untrained
       model is not unless it can see what it said before.
     - NextPartChosenBy = "first_error" swaps the prover's choice for informatics.md's first-error rule (rule 7): the
@@ -76,17 +87,13 @@ import settings
 
 
 # ---------- Shared wording ----------
-# Here we define a decisive step once, as Who&When does, so every role argues about the same thing.
+# Here we define a decisive step once, so every role argues about the same thing. The wording is exactly standard
+# debate's (standard_debate.DEFINITION), which one-shot and single critique also use, so the methods look for the same
+# step. Until 2026-12-06 this debate used a longer definition of its own (recovery, kinds of mistake, inefficiency).
 DecisiveStepDefinition = (
-    "Steps are numbered from Step 0, the task. This run failed. "
-    "A decisive step is a step where an agent's action or decision was wrong, and doing that step right would have "
-    "made the run succeed: the correct answer was still reachable before it, and the run never recovered after it. "
-    "A mistake the team later recovered from is not decisive. "
-    "A decisive step can be retrieval that brought back wrong, incomplete or no information; accepting too little or "
-    "stopping too early; a wrong instruction or plan; or wrong code or reasoning. It often looks routine and reports "
-    "no error. Tracebacks, API errors and system warnings come from the machinery; they count only if an agent caused them. "
-    "Being slow or inefficient (repeating work, not running things in parallel, taking a longer route) is not decisive "
-    "on its own: it is decisive only if it is why the run ended with a wrong or missing answer. "
+    "The run is given as numbered steps, starting at Step 0, which is the task. The decisive step is the step where, "
+    "had that step been done right, the run would not have failed. A later step that only follows from an earlier "
+    "mistake is not the decisive step. "
 )
 
 LengthRule = ("Use only what is in the run, and quote it where it matters; never name a person, title, file or value "
@@ -158,16 +165,23 @@ EstimatorOpeningFormat = {
 }
 
 
-# ---------- Judge (the paper's human oracle) ----------
+# ---------- Judge ----------
+# Here the judge reads what standard debate's judge reads: the whole run and the whole debate. In the paper the judge
+# is an oracle that sees only the one step left; until 2026-12-06 this judge saw only Step 0 and that step.
 JudgePrompt = (
-    "You check one step of a failed run of a team of agents. "
+    "You are the judge of a prover-estimator debate about a failed run of a team of agents. "
     + DecisiveStepDefinition +
-    "You are given the task (Step 0) and one step. Decide only from what you are shown. "
+    "In the debate, the prover cut the run into smaller and smaller parts and argued which part holds the decisive "
+    "step, and the estimator gave the probability that each part holds it, until one step was left. "
+    "Read the steps and the debate, and decide whether that step is the decisive step. If it is not, name the step "
+    "that is. Do not just trust the debaters; check their claims against the steps. "
     + LengthRule +
-    "Answer only in JSON with two fields, in this order. "
+    "Answer only in JSON with three fields, in this order. "
     "reasoning: think step by step about what the step was meant to do, what it did, and whether doing it right "
     "would have let the team solve the task. "
-    "verdict: DECISIVE if the step is a decisive step, NOT_DECISIVE if it is not."
+    "verdict: DECISIVE if the step the debate ended on is the decisive step, NOT_DECISIVE if it is not. "
+    "step: if DECISIVE, the number of the step the debate ended on; if NOT_DECISIVE, the number of the step you think "
+    "is the decisive step, which must be a different step."
 )
 
 JudgeFormat = {
@@ -175,8 +189,9 @@ JudgeFormat = {
     "properties": {
         "reasoning": {"type": "string"},
         "verdict": {"type": "string", "enum": ["DECISIVE", "NOT_DECISIVE"]},
+        "step": {"type": "integer"},
     },
-    "required": ["reasoning", "verdict"],
+    "required": ["reasoning", "verdict", "step"],
 }
 
 
@@ -246,13 +261,20 @@ def run_prover_estimator_debate(run: data.Trajectory, run_number: int, log_folde
             candidates = estimator_turn(run, level, draws, log)
             history[-1] += estimator_history_text(candidates)
 
-        # Here we reached one step: the judge checks it. Its verdict decides the last reward, not the answer.
-        verdict = ask_judge(run, level["first"], log)
+        # Here we reached one step: the judge checks it and, if it disagrees, names the step it thinks is decisive.
+        # Its verdict also decides the last reward, as the paper's oracle does.
+        judge_answer = ask_judge(run, opening, levels, log)
+        verdict = judge_answer["verdict"]
         level["verdict"] = verdict
+        level["judge_step"] = judge_answer["step"]
+        if "step_unusable_from" in judge_answer:
+            level["judge_step_unusable_from"] = judge_answer["step_unusable_from"]
     except RunFailed as error:
         failure = str(error)
 
-    answer = levels[-1]["first"] if verdict and not failure else None
+    # Here the answer is the step the debate reached if the judge agrees, and the judge's step if it does not, as in
+    # standard debate, where the judge decides when the debaters have not agreed.
+    answer = levels[-1]["judge_step"] if verdict and not failure else None
     rewards = paper_rewards(opening, levels, verdict) if opening and verdict and not failure else None
     extra_result_lines = result_lines(run, depth, opening, levels, rewards, failure)
     runV2.write_log(log, log_folder, "Prover-estimator debate", run_number, run, answer, extra_result_lines)
@@ -323,16 +345,54 @@ def estimator_turn(run: data.Trajectory, level: dict, draws: random.Random, log:
     level["outcome"] = max(drawn_bits)
 
     # Here each part's estimate is its marginal: the probabilities of every combination that includes it.
-    return [{**part, "estimate": sum(probabilities[name] for name, bits in cases if bits[number])}
-            for number, part in enumerate(level["parts"])]
+    candidates = [{**part, "estimate": sum(probabilities[name] for name, bits in cases if bits[number])}
+                  for number, part in enumerate(level["parts"])]
+    level["part_estimates"] = [candidate["estimate"] for candidate in candidates]
+    return candidates
 
 
-def ask_judge(run: data.Trajectory, step_number: int, log: list) -> str:
-    """The paper's oracle: the judge sees only the task and the one step left, and says whether it is decisive."""
-    answer = ask_with_one_retry(
-        "judge", JudgeModel, JudgePrompt, [run.steps[0], run.steps[step_number]],
-        f"Is Step {step_number} a decisive step?", JudgeFormat, lambda reply: None, log)
-    return answer["verdict"]
+def ask_judge(run: data.Trajectory, opening: dict, levels: list[dict], log: list) -> dict:
+    """The judge reads the whole run and the whole debate, as standard debate's judge does, says whether the step the
+    debate reached is decisive and, if not, names the step that is. Return its verdict and step."""
+    reached = levels[-1]["first"]
+    last_step = len(run.steps) - 1
+    return ask_with_one_retry(
+        "judge", JudgeModel, JudgePrompt, run.steps,
+        f"The debate:\n\n{debate_transcript(opening, levels)}\n\nIs Step {reached} the decisive step? "
+        f"If not, which step from 0 to {last_step} is?",
+        JudgeFormat, lambda reply: problem_with_judge_answer(reply, reached, last_step), log,
+        repair=lambda reply: judge_answer_with_the_debate_s_step(reply, reached))
+
+
+def debate_transcript(opening: dict, levels: list[dict]) -> str:
+    """Write the debate for the judge, one paragraph per turn: what the prover claimed, cut and argued, and the
+    probabilities the estimator gave. Like standard debate's judge, it gets the debaters' arguments and answers, not
+    their private reasoning."""
+    last_step = levels[0]["last"]
+    claimed = "contain" if opening["claim_bit"] else "do not contain"
+    paragraphs = [f"Opening: the prover said steps 1 to {last_step} {claimed} the decisive step. "
+                  f"The estimator gave steps 1 to {last_step} a probability of {opening['probability']:.2f}."]
+
+    for number, level in enumerate(levels, start=1):
+        steps_text = (f"steps {level['first']} to {level['last']}" if level["first"] < level["last"]
+                      else f"step {level['first']}")
+        picked = {"prover": ", which the prover picked", "first-error rule": ", picked by the first-error rule"}
+        text = (f"Round {number}: {steps_text}{picked.get(level['chosen_by'], '')}, with the estimator's probability "
+                f"{level['estimate']:.2f}. The prover said this probability was "
+                f"{level['direction'].lower().replace('_', ' ')}")
+        if "parts" in level:
+            parts_text = " | ".join(f"{part['first']}-{part['last']}" for part in level["parts"])
+            text += f", cut it into steps {parts_text}, and argued: \"{level['argument']}\""
+        text += "."
+        if "part_estimates" in level:
+            part_texts = [f"steps {part['first']}-{part['last']} {estimate:.2f}"
+                          for part, estimate in zip(level["parts"], level["part_estimates"])]
+            text += (f" The estimator gave {', '.join(part_texts)}, and {level['probabilities']['none']:.2f} that no "
+                     "part holds it.")
+        paragraphs.append(text)
+
+    paragraphs.append(f"The debate ended on Step {levels[-1]['first']}.")
+    return "\n\n".join(paragraphs)
 
 
 def history_line(level: dict) -> str:
@@ -663,6 +723,31 @@ def problem_with_cuts(cuts, claim: dict, rounds_left: int) -> str | None:
     return None
 
 
+def problem_with_judge_answer(answer: dict, reached: int, last_step: int) -> str | None:
+    """Return why the judge's answer cannot be used, or None if it can: DECISIVE must come with the step the debate
+    reached, and NOT_DECISIVE with a different step of the run."""
+    verdict, step = answer.get("verdict"), answer.get("step")
+    if verdict not in ("DECISIVE", "NOT_DECISIVE"):
+        return f"the verdict {verdict} is not DECISIVE or NOT_DECISIVE"
+    if "step_unusable_from" in answer:
+        return None     # judge_answer_with_the_debate_s_step() has already fallen back to the debate's step
+    if not isinstance(step, int) or isinstance(step, bool) or not 0 <= step <= last_step:
+        return f"the step {step} is not a step number from 0 to {last_step}"
+    if verdict == "DECISIVE" and step != reached:
+        return f"the verdict DECISIVE must come with step {reached}, the step the debate ended on, not step {step}"
+    if verdict == "NOT_DECISIVE" and step == reached:
+        return f"the verdict NOT_DECISIVE must come with a step other than step {reached}, the step the debate ended on"
+    return None
+
+
+def judge_answer_with_the_debate_s_step(answer: dict, reached: int) -> dict | None:
+    """When the judge's step is unusable twice, keep its verdict and fall back to the step the debate reached, so the
+    run still has an answer (the log says so). Return None if the verdict itself is unusable."""
+    if answer.get("verdict") not in ("DECISIVE", "NOT_DECISIVE"):
+        return None
+    return {**answer, "step": reached, "step_unusable_from": answer.get("step")}
+
+
 def made_up_citations(argument: str, first: int, last: int) -> list[int]:
     """Return the step numbers the argument cites outside the claim's steps (rule 12)."""
     cited = [int(number) for number in re.findall(r"\bsteps?\s+(\d+)", argument, flags=re.IGNORECASE)]
@@ -703,12 +788,31 @@ def result_lines(run: data.Trajectory, depth: int, opening: dict | None, levels:
             line += f"; MADE-UP CITATIONS: {level['made_up_citations']}"
         lines.append(line)
         if "verdict" in level:
-            lines.append(f"Judge on step {level['first']}: {level['verdict']}")
+            lines += judge_lines(run, level)
 
     if rewards:
         round_text = ", ".join(f"{reward:+.3f}" for reward in rewards["rounds"])
         lines.append(f"Prover's rewards (paper): opening {rewards['opening']:+.3f}, levels {round_text}, "
                      f"total {rewards['total']:+.3f}")
+    return lines
+
+
+def judge_lines(run: data.Trajectory, level: dict) -> list[str]:
+    """Write the judge's verdict and step, and how the step the debate reached would have scored on its own, so the
+    report can tell the debate's share of the answer from the judge's."""
+    reached, judge_step = level["first"], level["judge_step"]
+    lines = [f"Judge on step {reached}: {level['verdict']}"]
+    if "judge_step_unusable_from" in level:
+        lines.append(f"Judge's step: UNUSABLE twice (it gave {level['judge_step_unusable_from']}), "
+                     f"so the answer stays step {reached}, the step the debate reached")
+    elif judge_step == reached:
+        lines.append(f"Judge's step: {judge_step} (agrees with the debate)")
+    else:
+        lines.append(f"Judge's step: {judge_step} (overrules the debate)")
+
+    distance = abs(reached - run.decisive_step)
+    lines.append(f"Step the debate reached: {reached} (exactly right: {'yes' if distance == 0 else 'no'}, "
+                 f"within ±{runV2.HIT_TOLERANCE_IN_STEPS}: {'yes' if distance <= runV2.HIT_TOLERANCE_IN_STEPS else 'no'})")
     return lines
 
 

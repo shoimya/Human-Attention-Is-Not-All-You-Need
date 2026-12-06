@@ -4,7 +4,7 @@ These descriptions are the working plan and may change as the methods are built.
 
 - **Who:** a prover and an estimator (same model, different instructions), and a judge (a smaller model).
 - **What happens:** each round, the prover splits the steps in half and argues which half has the error. The estimator gives each half a probability. We keep the more likely half, and repeat until one step is left.
-- **Answer:** the judge checks that last step.
+- **Answer:** the judge checks that last step. If it agrees, that step is the answer; if not, the step the judge names is.
 - **Why it is here:** this is our main method.
 
 ### How we differ from the original paper
@@ -15,20 +15,22 @@ Brown-Cohen et al., "Avoiding Obfuscation with Prover-Estimator Debate" (arXiv 2
 2. **The prover does not choose where to go next.** In the paper, the prover picks which smaller claim to dig into, to catch the estimator's mistakes. We want the run's mistake instead, so we use the **first-error rule**: keep the half the estimator thinks has the error. This is our modification and must be reported as one.
 3. **Every run already failed.** The paper starts by asking whether the claim is true. In our data the opening claim ("this run has no error") is always false.
 
-What we keep from the paper: the prover splits the claim and argues, the estimator gives probabilities for the smaller claims, the claim gets smaller every round, and at the end the judge checks one small claim without reading the debate.
+What we keep from the paper: the prover splits the claim and argues, the estimator gives probabilities for the smaller claims, the claim gets smaller every round, and at the end the judge checks one small claim.
+
+Since 2026-12-06, to compare it fairly with standard debate (section 2): the decisive step is defined word for word as in standard debate, the judge reads the whole run and the whole debate, as standard debate's judge does, and the judge decides the answer when it disagrees with the debate, as standard debate's judge decides when the debaters disagree. In the paper the judge reads only the one small claim and never names a step.
 
 ### Rules
 
 1. **Input:** one failed run and its task question. The pilot run (run 36) comes first.
 2. **The claim:** "steps *a* to *b* contain no error". It starts with the whole run.
-3. **Roles and models:** the prover and the estimator use the same debater model (`qwen3.5:9b`) with different instructions. The judge uses the smaller `qwen3.5:2b`. Each role keeps the same instructions for the whole run.
+3. **Roles and models:** the prover and the estimator use the same debater model (`qwen3.5:9b`) with different instructions. The judge uses the smaller `qwen3.5:2b`; with the `qwen3.8:27b` debaters it uses `qwen3.5:9b`, as standard debate and single critique do. Each role keeps the same instructions for the whole run.
 4. **Two parts per round:** each round splits the current steps into two halves at the middle.
 5. **The prover's turn:** it says which half it thinks has the error and argues why, citing step numbers inside the current range.
 6. **The estimator's turn:** after reading the prover's argument, it gives a probability for each of four cases: no error, error only in the left half, error only in the right half, error in both halves. The four must add up to 1.
 7. **First-error rule:** go into the left half if the chance that it has an error is above 0.5 ("left only" plus "both"), otherwise go into the right half. This always prefers the earliest error, which is what the Decisive step is.
 8. **Stop** when one step is left. That takes about log₂(number of steps) rounds, for example 7 rounds for run 36's 91 steps.
-9. **The judge** sees only the question and that one step, not the debate, and says whether it is the mistake.
-10. **The answer** is the last step left. The judge's yes or no is recorded with it.
+9. **The judge** reads the whole run and the debate (the prover's claims, cuts and arguments, and the estimator's probabilities, not their private reasoning), says whether the last step is the decisive step and, if not, names the step that is. Until 2026-12-06 it saw only the task and that one step.
+10. **The answer** is the last step left if the judge says yes, and the judge's step if it says no. If the judge's step is unusable twice, the last step left is kept. The log also scores the last step left on its own, so the report can tell the debate's share from the judge's.
 11. **Fixed answer format:** the prover and the estimator answer in a fixed format (JSON), so the code can read their answers. A broken answer gets one retry, which counts as a call. If it breaks again, the run is marked as failed and recorded.
 12. **Citation check:** the code checks every step number the prover cites. A number outside the range, or a step that does not exist, is logged as a made-up citation.
 13. **No hindsight:** the label and the annotators' reason are never put in any prompt.
@@ -41,7 +43,7 @@ What we keep from the paper: the prover splits the claim and argues, the estimat
 - **B. Where to split.** Always the middle, or the prover chooses (closer to the paper). Suggested: the middle, for the first version.
 - **C. "Too high / right / too low".** In the paper, the prover first says whether the estimator's last probability was too high, right or too low. Keep it (logged, used for nothing) or drop it. Suggested: keep it, logged only.
 - **D. The opening claim.** Skip it, because every run failed (saves 2 calls), or ask it anyway (closer to the paper). Suggested: skip it, and say so in the paper.
-- **E. If the judge says "no, this step is fine".** Still answer that step, or go back up a round. Suggested: still answer that step, for the first version.
+- **E. If the judge says "no, this step is fine".** Still answer that step, or go back up a round. Suggested: still answer that step, for the first version. **Decided 2026-12-06:** neither; the judge, which now reads the whole run, names the step, as in standard debate.
 
 ## 2. Standard debate
 

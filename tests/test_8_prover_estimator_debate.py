@@ -72,7 +72,7 @@ def a_prover_script() -> dict:
             two_parts(0.1, 0.1, 0.7, 0.1),
             two_parts(0.0, 1.0, 0.0, 0.0),
         ],
-        "judge": [{"reasoning": "r", "verdict": "DECISIVE"}],
+        "judge": [{"reasoning": "r", "verdict": "DECISIVE", "step": 3}],
     }
 
 
@@ -130,15 +130,24 @@ def test_every_call_gets_its_own_seed_and_the_fixed_temperature(monkeypatch, tmp
 
 
 def test_every_role_argues_about_the_counterfactual_decisive_step(monkeypatch, tmp_path):
-    """The claim is Who&When's: a step that, done right, would have made the run succeed; recovered mistakes do not count."""
+    """The claim is Who&When's: a step that, done right, would have kept the run from failing; later steps that only
+    follow from an earlier mistake do not count."""
     calls = fake_models(monkeypatch, a_prover_script())
 
     debate.run_prover_estimator_debate(make_run(), run_number=0, log_folder=tmp_path)
 
     for call in calls:
-        assert "doing that step right would have made the run succeed" in call["system_prompt"]
-        assert "recovered from is not decisive" in call["system_prompt"]
+        assert debate.DecisiveStepDefinition in call["system_prompt"]
+        assert "had that step been done right, the run would not have failed" in call["system_prompt"]
+        assert "only follows from an earlier mistake is not the decisive step" in call["system_prompt"]
     assert "contain a decisive step" in calls[0]["question"]
+
+
+def test_the_definition_is_standard_debate_s_word_for_word():
+    """Both debates, one-shot and single critique look for the same step, so the methods can be compared."""
+    import standard_debate
+
+    assert debate.DecisiveStepDefinition.strip() == standard_debate.DEFINITION
 
 
 def test_the_prover_is_asked_to_pick_only_when_there_are_several_parts(monkeypatch, tmp_path):
@@ -159,7 +168,7 @@ def test_a_run_with_one_step_after_the_task_goes_straight_to_the_leaf(monkeypatc
     calls = fake_models(monkeypatch, {
         **opening_answers(),
         "prover": [prover_says("ABOUT_RIGHT")],
-        "judge": [{"reasoning": "r", "verdict": "DECISIVE"}],
+        "judge": [{"reasoning": "r", "verdict": "DECISIVE", "step": 1}],
     })
 
     answer = debate.run_prover_estimator_debate(make_run(2, decisive_step=1), run_number=0, log_folder=tmp_path)
@@ -239,7 +248,7 @@ def test_a_prover_that_breaks_the_limit_twice_has_its_cut_moved_and_the_run_goes
             prover_says("ABOUT_RIGHT", cuts=[], next_part=1),       # picks step 3
         ],
         "estimator": [two_parts(0, 1, 0, 0), two_parts(0, 1, 0, 0), two_parts(0, 0, 1, 0), two_parts(0, 1, 0, 0)],
-        "judge": [{"reasoning": "r", "verdict": "DECISIVE"}],
+        "judge": [{"reasoning": "r", "verdict": "DECISIVE", "step": 3}],
     })
 
     answer = debate.run_prover_estimator_debate(make_run(17), run_number=0, log_folder=tmp_path)
@@ -310,7 +319,7 @@ def test_three_parts_per_split_give_eight_combinations(monkeypatch, tmp_path):
                                      parts_1_2_3=0),
                       estimator_says(none=0, parts_1=1, parts_2=0, parts_3=0, parts_1_2=0, parts_1_3=0, parts_2_3=0,
                                      parts_1_2_3=0)],
-        "judge": [{"reasoning": "r", "verdict": "DECISIVE"}],
+        "judge": [{"reasoning": "r", "verdict": "DECISIVE", "step": 4}],
     })
 
     answer = debate.run_prover_estimator_debate(make_run(), run_number=0, log_folder=tmp_path)
@@ -343,7 +352,7 @@ def test_the_first_error_rule_overrides_the_prover(monkeypatch, tmp_path):
             two_parts(0.0, 0.9, 0.1, 0.0),              # part 1 at 0.9
             two_parts(0.0, 1.0, 0.0, 0.0),              # part 1 at 1.0
         ],
-        "judge": [{"reasoning": "r", "verdict": "NOT_DECISIVE"}],
+        "judge": [{"reasoning": "r", "verdict": "DECISIVE", "step": 5}],
     })
 
     answer = debate.run_prover_estimator_debate(make_run(), run_number=0, log_folder=tmp_path)
@@ -361,17 +370,56 @@ def test_the_first_error_rule_falls_back_to_the_most_likely_part():
     assert debate.first_error_pick(parts)["first"] == 5
 
 
-# ---------- The judge's verdict (decision E: still answer that step) ----------
-def test_the_answer_stands_whatever_the_judge_says(monkeypatch, tmp_path):
-    """A NOT_DECISIVE verdict ends the debate like a DECISIVE one: no more calls, and the step reached is the answer."""
-    script = a_prover_script()
-    script["judge"] = [{"reasoning": "r", "verdict": "NOT_DECISIVE"}]
-    calls = fake_models(monkeypatch, script)
+# ---------- The judge's verdict (as in standard debate, the judge decides when it disagrees) ----------
+def test_a_judge_that_agrees_keeps_the_step_the_debate_reached(monkeypatch, tmp_path):
+    fake_models(monkeypatch, a_prover_script())
 
     assert debate.run_prover_estimator_debate(make_run(), run_number=0, log_folder=tmp_path) == 3
+    log_text = log_text_of(tmp_path)
+    assert "Judge on step 3: DECISIVE" in log_text
+    assert "Judge's step: 3 (agrees with the debate)" in log_text
+
+
+def test_a_judge_that_disagrees_gives_the_answer(monkeypatch, tmp_path):
+    """NOT_DECISIVE with another step makes that step the answer, with no more calls; the log still scores the step
+    the debate reached on its own."""
+    script = a_prover_script()
+    script["judge"] = [{"reasoning": "r", "verdict": "NOT_DECISIVE", "step": 7}]
+    calls = fake_models(monkeypatch, script)
+
+    assert debate.run_prover_estimator_debate(make_run(), run_number=0, log_folder=tmp_path) == 7
     assert len(calls) == 10
-    assert [call["role"] for call in calls][-1] == "judge"
-    assert "Judge on step 3: NOT_DECISIVE" in log_text_of(tmp_path)
+    log_text = log_text_of(tmp_path)
+    assert "Judge on step 3: NOT_DECISIVE" in log_text
+    assert "Judge's step: 7 (overrules the debate)" in log_text
+    assert "Step the debate reached: 3 (exactly right: yes, within ±2: yes)" in log_text
+
+
+@pytest.mark.parametrize("reply, problem", [
+    ({"verdict": "NOT_DECISIVE", "step": 3}, "must come with a step other than step 3"),
+    ({"verdict": "DECISIVE", "step": 5}, "must come with step 3"),
+    ({"verdict": "NOT_DECISIVE", "step": 10}, "is not a step number from 0 to 9"),
+    ({"verdict": "NOT_DECISIVE", "step": True}, "is not a step number from 0 to 9"),
+])
+def test_a_judge_s_step_that_does_not_fit_its_verdict_gets_one_retry(monkeypatch, tmp_path, reply, problem):
+    script = a_prover_script()
+    script["judge"] = [{"reasoning": "r", **reply}, {"reasoning": "r", "verdict": "NOT_DECISIVE", "step": 4}]
+    calls = fake_models(monkeypatch, script)
+
+    assert debate.run_prover_estimator_debate(make_run(), run_number=0, log_folder=tmp_path) == 4
+    assert len(calls) == 11
+    assert problem in calls[-1]["question"]
+
+
+def test_a_judge_s_step_unusable_twice_falls_back_to_the_debate_s_step(monkeypatch, tmp_path):
+    script = a_prover_script()
+    script["judge"] = [{"reasoning": "r", "verdict": "NOT_DECISIVE", "step": 99}] * 2
+    fake_models(monkeypatch, script)
+
+    assert debate.run_prover_estimator_debate(make_run(), run_number=0, log_folder=tmp_path) == 3
+    log_text = log_text_of(tmp_path)
+    assert "Judge on step 3: NOT_DECISIVE" in log_text
+    assert "Judge's step: UNUSABLE twice (it gave 99), so the answer stays step 3" in log_text
 
 
 # ---------- What each role remembers ----------
@@ -425,26 +473,39 @@ def test_the_estimator_is_reminded_of_its_earlier_probability(monkeypatch, tmp_p
     assert "You gave it probability 0.80 before" in estimator_questions[1]
 
 
-def test_inefficiency_alone_is_not_decisive_for_any_role(monkeypatch, tmp_path):
+def test_every_role_uses_only_what_is_in_the_run(monkeypatch, tmp_path):
     calls = fake_models(monkeypatch, a_prover_script())
 
     debate.run_prover_estimator_debate(make_run(), run_number=0, log_folder=tmp_path)
 
     for call in calls:
-        assert "Being slow or inefficient" in call["system_prompt"]
         assert "never name a person, title, file or value that does not appear in the run" in call["system_prompt"]
 
 
 # ---------- What each role sees ----------
-def test_the_judge_sees_only_the_task_and_the_last_step(monkeypatch, tmp_path):
-    """The paper's oracle never reads the debate: only Step 0 and the one step left."""
-    calls = fake_models(monkeypatch, a_prover_script())
+def test_the_judge_reads_the_whole_run_and_the_whole_debate(monkeypatch, tmp_path):
+    """As in standard debate: every step, then every turn's claim, cuts, argument and probabilities, but not the
+    debaters' private reasoning."""
+    script = a_prover_script()
+    script["prover"][0] = prover_says("ABOUT_RIGHT", cuts=[4], argument="first-argument-marker")
+    script["prover"][2] = prover_says("TOO_LOW", cuts=[3], next_part=2, argument="third-argument-marker")
+    calls = fake_models(monkeypatch, script)
 
     debate.run_prover_estimator_debate(make_run(), run_number=0, log_folder=tmp_path)
 
     judge_call = calls[-1]
-    assert [step.index for step in judge_call["steps"]] == [0, 3]
-    assert "argument" not in judge_call["question"].lower()
+    question = judge_call["question"]
+    assert [step.index for step in judge_call["steps"]] == list(range(10))
+    assert "Opening: the prover said steps 1 to 9 contain the decisive step." in question
+    assert "steps 1 to 9 a probability of 0.90" in question
+    assert ("Round 1: steps 1 to 9, with the estimator's probability 0.90. The prover said this probability was "
+            "about right, cut it into steps 1-4 | 5-9, and argued: \"first-argument-marker\". The estimator gave "
+            "steps 1-4 0.80, steps 5-9 0.20, and 0.10 that no part holds it.") in question
+    assert "third-argument-marker" in question
+    assert "Round 4: step 3, which the prover picked, with the estimator's probability 1.00" in question
+    assert "The debate ended on Step 3." in question and question.endswith(
+        "Is Step 3 the decisive step? If not, which step from 0 to 9 is?")
+    assert "made-up reasoning" not in question
 
 
 def test_the_estimator_reads_the_prover_s_parts_and_argument(monkeypatch, tmp_path):
@@ -569,6 +630,7 @@ def test_the_log_shows_every_level_the_judge_and_the_rewards(monkeypatch, tmp_pa
     assert "parts 1-4 | 5-9; estimator none 0.10, parts_1 0.70, parts_2 0.10, parts_1_2 0.10" in log_text
     assert "Level 4: steps 3 to 3" in log_text
     assert "Judge on step 3: DECISIVE" in log_text
+    assert "Step the debate reached: 3 (exactly right: yes, within ±2: yes)" in log_text
     assert "Prover's rewards (paper):" in log_text
     assert "BACK-UPS" not in log_text and "Back-ups" not in log_text
 
