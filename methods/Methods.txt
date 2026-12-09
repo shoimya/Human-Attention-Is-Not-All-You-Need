@@ -1,6 +1,6 @@
 METHODS AND RESULTS
 What we tried, in order, what each method scored on the 58 Who&When Hand-Crafted runs, and how each one is set up.
-Checked against the code on branch SC.V1 and the logs in "Logs used in Final Report" on 29 November 2026.
+Checked against the code on branch SC.V1 and the six log folders in "Logs used in Final Report" on 1 December 2026.
 
 
 THE SHORT VERSION
@@ -8,13 +8,17 @@ THE SHORT VERSION
 Each method reads a failed run and names one step as the decisive step. We score it two ways. Exact means it named
 the labelled step. Within 2 means it landed no more than two steps away.
 
-The best result so far is one-shot on qwen3.8:27b, with 17 exact and 21 within 2 out of 58.
+The best result is still one-shot on qwen3.8:27b, with 17 exact and 21 within 2 out of 58.
 That still loses to a dumb baseline. Guessing step 6 on every run gets 22 within 2.
 
 Every method falls apart on long runs. On the 15 runs of 80 steps or more, no method gets more than 2 within 2.
 
-The models also lean towards the first few steps. One-shot and binary search name step 0 or step 1 on 14 to 18 runs,
-and step 0 is the task itself, so it is never the answer.
+Binary search mostly measures which way the model leans. With the same prompt, the 9B picks the later half 230 times
+out of 296 and the 27B picks the earlier half 228 times out of 309. The 9B ends in the last three steps of the run
+on 37 runs. The 27B ends on step 0 on 17.
+
+Single critique on the 27B only finished 45 runs before the notebook's stop time. On those 45 it beat one-shot 27B
+by 2 within 2, 16 against 14. Step 6 gets 17 on the same 45.
 
 With 58 runs the confidence intervals are wide and they overlap. We can't yet say any method beats another for sure.
 
@@ -47,183 +51,212 @@ WHAT WE DID, STEP BY STEP
    token than the window rule expected. The qwen3.8 notebooks now size windows at 2.5 characters per token, which
    fixes it.
 
-9. Built single critique for qwen3.8. The proposer and critic use the 27B and the judge uses qwen3.5:9b.
-   The notebook is ready but its results aren't in yet.
+9. Ran single critique on qwen3.8. The proposer and critic use the 27B and the judge uses qwen3.5:9b. The notebook
+   hit its 10.5-hour stop time after run 45, so runs 46 to 58 are missing. On the 45 it got 10 exact and 16 within 2.
 
-10. Rebuilt binary search from the Who&When paper, using the authors' prompt word for word. On qwen3.8:27b it got
-    7 exact and 14 within 2, the lowest score here, but it was also the cheapest, at 2.4 hours. A 9B notebook is
-    built and its results aren't in yet.
+10. Rebuilt binary search from the Who&When paper, using the authors' prompt word for word, and ran it on both
+    models. The 9B got 10 exact and 17 within 2 in 1.2 hours, the cheapest run we have. The 27B got 7 exact and
+    14 within 2 in 2.4 hours. The smaller model did better, and the reason is the lean described above.
 
 
 RESULTS
 -------
-Out of 58 runs. The ranges are 95% confidence intervals using the Wilson method.
+Out of 58 runs, except single critique 27B, which is out of 45. The ranges are 95% confidence intervals using the
+Wilson method.
 
-Method                       Model             Exact            Within 2         Calls   Tokens read   Tokens written   Hours
-One-shot                     qwen3.5:9b        12  12 to 33%    19  22 to 46%     535    10,476,365          159,584     2.6
-Single critique              qwen3.5:9b + 2b    9   8 to 27%    17  19 to 42%     480     9,466,756          274,344     4.0
-Standard debate              qwen3.5:9b + 2b   10  10 to 29%    15  16 to 38%     no per-run logs here
-Prover-estimator debate      qwen3.5:9b + 2b   no results here yet
-One-shot                     qwen3.8:27b       17  19 to 42%    21  25 to 49%     555    11,008,355          406,714    10.6
-Binary search                qwen3.8:27b        7   6 to 23%    14  15 to 37%     309     2,187,520            3,750     2.4
+Method                       Model              Exact            Within 2         Calls   Tokens read   Tokens written   Hours
+One-shot                     qwen3.5:9b         12  12 to 33%    19  22 to 46%     535    10,476,365          159,584     2.6
+Single critique              qwen3.5:9b + 2b     9   8 to 27%    17  19 to 42%     480     9,466,756          274,344     4.0
+Binary search                qwen3.5:9b         10  10 to 29%    17  19 to 42%     296     2,144,906            3,728     1.2
+Standard debate              qwen3.5:9b + 2b    10  10 to 29%    15  16 to 38%     no per-run logs here
+Prover-estimator debate      qwen3.5:9b + 2b    no results here yet
+One-shot                     qwen3.8:27b        17  19 to 42%    21  25 to 49%     555    11,008,355          406,714    10.6
+Single critique, 45 runs     qwen3.8:27b + 9b   10  13 to 36%    16  23 to 50%     342     6,414,844          294,984    10.6
+Binary search                qwen3.8:27b         7   6 to 23%    14  15 to 37%     309     2,187,520            3,750     2.4
 
 Baselines, with no model at all
-Random step                                    4.2%             17.8%
-Always step 6                                                   22  27 to 51%
-Always step 4 or always 8                       9   8 to 27%
-Who&When paper, binary search, GPT-4o          6.9%             19.0%
+Random step                                     4.2%             17.8%
+Always step 6                                                    22  27 to 51%
+Always step 4 or always 8                        9   8 to 27%
+Who&When paper, binary search, GPT-4o           6.9%             19.0%
 
-By run length, as within 2 out of the runs in each group, with exact in brackets
-Method                       Model             Under 30, 24 runs   30 to 79, 19 runs   80 or more, 15 runs
-One-shot                     qwen3.5:9b        13 [10]             4 [1]               2 [1]
-Single critique              qwen3.5:9b + 2b   12 [7]              3 [1]               2 [1]
-One-shot                     qwen3.8:27b       14 [13]             5 [3]               2 [1]
-Binary search                qwen3.8:27b        9 [5]              3 [2]               2 [0]
+The same comparison on runs 1 to 45 only, so single critique 27B can be read against the rest
+                             Exact   Within 2
+One-shot 9B                      6         13
+Single critique 9B               6         13
+Binary search 9B                 9         13
+One-shot 27B                    10         14
+Single critique 27B             10         16
+Binary search 27B                5         10
+Always step 6                    1         17
 
-Answers at step 0 or step 1
-One-shot 9B 16 runs, single critique 9B 5, one-shot 27B 14, binary search 27B 18, of which 17 are step 0.
+By run length, as within 2 out of the runs in each group, with exact in brackets.
+Single critique 27B has 18, 17 and 10 runs in the three groups because it stopped at run 45.
+Method                       Model              Under 30, 24 runs   30 to 79, 19 runs   80 or more, 15 runs
+One-shot                     qwen3.5:9b         13 [10]             4 [1]               2 [1]
+Single critique              qwen3.5:9b + 2b    12 [7]              3 [1]               2 [1]
+Binary search                qwen3.5:9b         14 [9]              2 [1]               1 [0]
+One-shot                     qwen3.8:27b        14 [13]             5 [3]               2 [1]
+Single critique, 45 runs     qwen3.8:27b + 9b   10 [7] of 18        5 [3] of 17         1 [0] of 10
+Binary search                qwen3.8:27b         9 [5]              3 [2]               2 [0]
+
+Where the answers land
+Method                  Step 0 or 1   One of the last 3 steps
+One-shot 9B                      16             6
+Single critique 9B                5             4
+Binary search 9B                  2            37
+One-shot 27B                     14            10
+Single critique 27B               4             9   out of 45 runs
+Binary search 27B                18             7   17 of the 18 are step 0
 
 Replies that weren't valid JSON
-One-shot 9B 5, single critique 9B 7, one-shot 27B 18, binary search 27B 0. None of them stopped a run.
+One-shot 9B 5, single critique 9B 7, binary search 9B 0, one-shot 27B 18, single critique 27B 6,
+binary search 27B 0. None of them stopped a run.
 
 
 EVERY RUN: WHAT EACH METHOD ANSWERED
 ------------------------------------
 Actual is the labelled decisive step. A * after an answer means exactly right. A + means within 2 but not exact.
+A - means the method didn't reach that run.
 OS is one-shot, SC is single critique, BS is binary search. 9B is qwen3.5:9b and 27B is qwen3.8:27b.
 Standard debate and prover-estimator debate are left out because their per-run logs aren't here.
 
-Run  Steps  Actual   OS-9B   SC-9B  OS-27B  BS-27B
-  1     29      12     12*     12*     12*       4
-  2     86       4      46      85       1      24
-  3     93      32      51      29       1       0
-  4     17       8       4       4       4       4
-  5     20      12       9       4      16     10+
-  6      8       5      4+      4+      5*      6+
-  7     25       8       4      12       1       0
-  8    129       8       1      8*      16      19
-  9     95      25       1       2       1     23+
- 10     44       9      12      12      12       0
- 11    130      24       1       9      30       5
- 12     20      16      12       0      12      10
- 13     53      12       2      17       1     14+
- 14     32      14      28      28      28      26
- 15    129       8       1       3       1       0
- 16     21      15       8       9       9       0
- 17     37       8      16      25      8*      8*
- 18     31      16       4       4      30      30
- 19     69      50       4      12      17       3
- 20     67       3       0       7      47      34
- 21     25       4      4*      10      24      12
- 22     24       4      12      5+      16      23
- 23     74       8      73       1       1       0
- 24      5       1      1*      1*      1*      1*
- 25     20      18      13      14     17+     19+
- 26     33      32       8       8      13       3
- 27     51       4      50      20      12      23
- 28     32       8      8*      8*      9+      8*
- 29     13      12       4       4     12*       6
- 30    121      82       1       8      66      67
- 31     32       9      8+      8+      8+      30
- 32     12       6      4+      4+       9      6*
- 33      9       8       4       4       4       3
- 34      5       4      4*      4*      4*       0
- 35     44      12      34       8       9       6
- 36     91       9      8+      8+      8+       6
- 37     59       4       0      5+      4*       0
- 38     52       3      1+      29       8       0
- 39     49      30       1       1       4       0
- 40     17      16     16*       4     16*       5
- 41     83       8       1      16       5       0
- 42     32      29     28+       4     29*       0
- 43     16      12       8     12*     12*     12*
- 44    124      39       1       4       1       0
- 45     21      20     19+     19+       1       2
- 46    130      32       1      13       1       5
- 47     67      51      12      13      59      59
- 48      5       4      4*      4*      4*      4*
- 49     16      12     12*     12*     12*     12*
- 50    113       5       1       9      5*       0
- 51    123       5       0       2       1      4+
- 52     21       4      4*      4*      4*       0
- 53     28      24       1       1     24*      21
- 54     19      15     15*      11     15*     17+
- 55     40      18       4       4       4      36
- 56    129       4      4*      89       1       0
- 57     17      12     12*     10+     12*       9
- 58    106      22       4       4       1       0
+Run  Steps  Actual   OS-9B   SC-9B   BS-9B  OS-27B  SC-27B  BS-27B
+  1     29      12     12*     12*      26     12*       6       4
+  2     86       4      46      85      85       1       1      24
+  3     93      32      51      29     34+       1       6       0
+  4     17       8       4       4      12       4       4       4
+  5     20      12       9       4     10+      16      16     10+
+  6      8       5      4+      4+       0      5*      4+      6+
+  7     25       8       4      12      24       1      9+       0
+  8    129       8       1      8*     128      16      19      19
+  9     95      25       1       2      94       1      11     23+
+ 10     44       9      12      12      40      12      8+       0
+ 11    130      24       1       9     116      30      99       5
+ 12     20      16      12       0     16*      12      12      10
+ 13     53      12       2      17      37       1       3     14+
+ 14     32      14      28      28      31      28      28      26
+ 15    129       8       1       3     101       1      96       0
+ 16     21      15       8       9      20       9       9       0
+ 17     37       8      16      25      36      8*      25      8*
+ 18     31      16       4       4      30      30      30      30
+ 19     69      50       4      12      60      17      12       3
+ 20     67       3       0       7      66      47      40      34
+ 21     25       4      4*      10      22      24      12      12
+ 22     24       4      12      5+      23      16      12      23
+ 23     74       8      73       1      47       1      54       0
+ 24      5       1      1*      1*      1*      1*      1*      1*
+ 25     20      18      13      14     19+     17+     18*     19+
+ 26     33      32       8       8     32*      13       8       3
+ 27     51       4      50      20      50      12      25      23
+ 28     32       8      8*      8*      31      9+      8*      8*
+ 29     13      12       4       4     12*     12*     12*       6
+ 30    121      82       1       8     119      66      68      67
+ 31     32       9      8+      8+      25      8+      8+      30
+ 32     12       6      4+      4+      10       9      5+      6*
+ 33      9       8       4       4      8*       4      8*       3
+ 34      5       4      4*      4*      4*      4*      4*       0
+ 35     44      12      34       8      32       9       8       6
+ 36     91       9      8+      8+      90      8+      8+       6
+ 37     59       4       0      5+      58      4*      4*       0
+ 38     52       3      1+      29      49       8      51       0
+ 39     49      30       1       1      43       4       1       0
+ 40     17      16     16*       4     16*     16*     16*       5
+ 41     83       8       1      16      82       5      29       0
+ 42     32      29     28+       4     31+     29*     29*       0
+ 43     16      12       8     12*     12*     12*       8     12*
+ 44    124      39       1       4     123       1       1       0
+ 45     21      20     19+     19+     20*       1     20*       2
+ 46    130      32       1      13     126       1       -       5
+ 47     67      51      12      13      48      59       -      59
+ 48      5       4      4*      4*      4*      4*       -      4*
+ 49     16      12     12*     12*     14+     12*       -     12*
+ 50    113       5       1       9     108      5*       -       0
+ 51    123       5       0       2     121       1       -      4+
+ 52     21       4      4*      4*      20      4*       -       0
+ 53     28      24       1       1     26+     24*       -      21
+ 54     19      15     15*      11     17+     15*       -     17+
+ 55     40      18       4       4      37       4       -      36
+ 56    129       4      4*      89     125       1       -       0
+ 57     17      12     12*     10+      16     12*       -       9
+ 58    106      22       4       4      41       1       -       0
 
-No method got within 2 on 26 of the 58 runs. Every method got within 2 on only 5, runs 6, 24, 28, 48 and 49,
-and all five are short.
+No method got within 2 on 20 of the 58 runs:
+2, 4, 11, 14, 15, 16, 18, 19, 20, 23, 27, 30, 35, 39, 41, 44, 46, 47, 55 and 58.
+Every method that reached the run got within 2 on only 3, runs 24, 48 and 49. All three are short.
+On 14 runs exactly one method got within 2, and each of the six methods is that one at least once.
+The methods miss on different runs, which is worth remembering before anyone calls one of them useless.
 
 
 EVERY RUN: TOKENS READ AND WRITTEN
 ----------------------------------
 Read counts every token the model took in, over all its calls for that run. One-shot sends the whole run on every
-call, 5 or 10 times. Binary search sends the whole run once and then about half as much each round, so it reads
-roughly a fifth of what one-shot does. Written counts every token the model generated.
+call, 5 or 10 times. Single critique sends it to the proposer and the critic, and the judge when they disagree.
+Binary search sends the whole run once and then about half as much each round, so it reads roughly a fifth of what
+one-shot does. Written counts every token the model generated. The 9B and 27B use different tokenizers, so the same
+run gives slightly different counts on each.
 
-     One-shot 9B          Single critique 9B   One-shot 27B         Binary search 27B
-Run  read      written    read      written    read      written    read      written
-  1   43,570       560     79,873     3,052     87,160     5,509     19,380        63
-  2  265,230     2,629    240,232     2,876    265,250     3,272     52,858        78
-  3  330,800     2,158    199,198     6,572    330,820     7,938     68,842        76
-  4   65,770     1,510     60,657     2,472     65,790     3,324     15,266        47
-  5   54,200     5,989     45,856     9,958     54,220    19,251      9,015        51
-  6   14,595       773     27,901     5,917     29,210     3,359      5,160        39
-  7  108,930     1,586     99,381     5,497    108,950     4,747     22,613        60
-  8  465,990     3,919    420,850     2,574    466,010     5,854     88,932        86
-  9  313,510     3,843    283,665     2,432    313,530     4,353     74,764        78
- 10   80,905       600    147,120     4,277    161,830     5,738     32,332        77
- 11  301,420     1,700    272,784     3,714    301,440     6,651     62,044        86
- 12   73,630     3,428     67,747     3,756     73,650    22,570     14,720        60
- 13  147,910     4,948    134,752     4,929    147,930     3,235     26,508        73
- 14  311,990     6,899    219,299     3,284    312,010    11,576     38,128        60
- 15  197,405       901    356,890     3,001    394,830     3,933     84,915        94
- 16   96,290     1,463     78,176     3,905     96,310     6,282     19,246        60
- 17  159,680     5,995    112,784     7,079    159,700     8,795     31,465        65
- 18   56,645       678     80,245     5,881    113,310     7,899     20,198        47
- 19  249,660     4,504    125,370    10,098    249,680     5,347     52,364        69
- 20  383,440     4,608    346,569     6,420    383,460     4,715    104,653        86
- 21   89,620     2,199     82,064     3,083     89,640     6,811     18,485        47
- 22   77,450     1,512     71,112     2,673     77,470     3,330     14,566        52
- 23  213,770     9,748    193,866     5,357    213,790     5,110     41,981        88
- 24   18,070     1,610     13,503     2,964      9,045     1,936      5,174        39
- 25   80,360     4,264     73,790     3,380     40,190     2,015     14,837        52
- 26   81,890     1,484     75,160     6,128     81,910     3,964     21,778        60
- 27  169,540     2,486    154,109     5,102    169,560     3,269     32,721        74
- 28  110,590     7,272    100,974     3,396    110,610     6,488     23,474        64
- 29   29,530       672     36,188     7,642     59,080     6,489     10,863        39
- 30  799,930     1,610    721,538     3,613    799,950     6,663    111,827        91
- 31  101,540     2,900     82,364     3,992    101,560     3,696     18,715        65
- 32   44,290     1,526     36,722     7,859     44,310     4,744      7,319        47
- 33   44,620     1,411     41,647     2,338     44,640     6,505      8,640        34
- 34   19,650       798     28,471     2,319     19,660     2,884      6,495        33
- 35  135,090     1,346    123,129     4,299    135,110     6,049     25,625        63
- 36  190,315       750    305,890     6,301    380,650    21,016     95,563        89
- 37  176,230     1,907    160,174     6,408    176,250     6,110     35,414        78
- 38  268,760     1,553    243,332     3,350    268,780     3,254     45,304        78
- 39  165,070     1,405    150,057     4,115    165,090     5,370     34,248        68
- 40   91,060     1,540     83,364     4,629     91,080     6,807     18,887        47
- 41  272,450     2,000    246,594     2,146    272,470    19,520     56,665        76
- 42  114,220     1,807     92,566     3,884    114,240    11,367     22,362        60
- 43   49,090     3,706     35,253     4,770     49,110    23,593      8,640        47
- 44  322,380     7,343    259,041     5,190    322,400     3,087     66,333        88
- 45   70,380     1,414     50,293     7,144     70,400    10,391     16,054        52
- 46  422,880     2,734    382,123     3,853    422,900     3,955     86,586        81
- 47  136,590     2,612    124,329     4,984     68,305     1,473     26,289        78
- 48   35,830     1,594     26,029     2,962     17,925     2,431      6,143        25
- 49   53,340       986     54,777     5,134    106,700    13,050     20,740        52
- 50  382,710     3,068    346,008     4,265    382,730     4,724     78,781        81
- 51  613,450     1,681    553,642     5,043    613,470     2,853     95,627        90
- 52   83,910     1,457     77,041     5,552     83,930     3,029     17,419        55
- 53   86,670     2,197     79,506     5,201     86,690     7,126     15,213        65
- 54   56,230     3,630     46,234     9,339     56,250     7,851      9,342        52
- 55  107,150     2,035     97,974     7,339    107,170    13,038     20,056        78
- 56  575,870     7,354    404,210     4,825    575,890     3,997    108,621        79
- 57   61,750     5,247     50,615     3,446     61,770    11,244     10,988        47
- 58  402,520     2,035    363,718     2,625    402,540     7,127     86,342        81
-Total 10,476,365 159,584 9,466,756 274,344 11,008,355 406,714 2,187,520   3,750
+Run               OS-9B              SC-9B              BS-9B             OS-27B             SC-27B             BS-27B
+           read written       read written       read written       read written       read written       read written
+  1      43,570     560     79,873   3,052     18,099      62     87,160   5,509     70,950   5,779     19,380      63
+  2     265,230   2,629    240,232   2,876     52,358      73    265,250   3,272    213,603   5,809     52,858      78
+  3     330,800   2,158    199,198   6,572     65,843      91    330,820   7,938    299,309   7,939     68,842      76
+  4      65,770   1,510     60,657   2,472     11,866      52     65,790   3,324     40,072   1,895     15,266      47
+  5      54,200   5,989     45,856   9,958      9,015      64     54,220  19,251     33,165   5,894      9,015      51
+  6      14,595     773     27,901   5,917      5,082      39     29,210   3,359     24,576   3,191      5,160      39
+  7     108,930   1,586     99,381   5,497     19,854      51    108,950   4,747     88,339   7,643     22,613      60
+  8     465,990   3,919    420,850   2,574    100,373      91    466,010   5,854    420,999   8,735     88,932      86
+  9     313,510   3,843    283,665   2,432     55,453      76    313,530   4,353    252,070   9,190     74,764      78
+ 10      80,905     600    147,120   4,277     43,077      78    161,830   5,738    130,672   7,417     32,332      77
+ 11     301,420   1,700    272,784   3,714     65,794      82    301,440   6,651    242,444   5,758     62,044      86
+ 12      73,630   3,428     67,747   3,756     12,854      65     73,650  22,570     44,843   4,215     14,720      60
+ 13     147,910   4,948    134,752   4,929     33,135      76    147,930   3,235    119,566   4,831     26,508      73
+ 14     311,990   6,899    219,299   3,284     37,651      64    312,010  11,576    219,398   6,130     38,128      60
+ 15     197,405     901    356,890   3,001     75,200      87    394,830   3,933    356,990   4,492     84,915      94
+ 16      96,290   1,463     78,176   3,905     21,961      50     96,310   6,282     58,428   3,587     19,246      60
+ 17     159,680   5,995    112,784   7,079     34,628      57    159,700   8,795    112,748   5,092     31,465      65
+ 18      56,645     678     80,245   5,881     20,198      52    113,310   7,899     68,600   1,932     20,198      47
+ 19     249,660   4,504    125,370  10,098     46,975      78    249,680   5,347    226,448   4,589     52,364      69
+ 20     383,440   4,608    346,569   6,420     78,378      74    383,460   4,715    269,480   5,258    104,653      86
+ 21      89,620   2,199     82,064   3,083     16,661      65     89,640   6,811     82,217   8,150     18,485      47
+ 22      77,450   1,512     71,112   2,673     14,566      51     77,470   3,330     47,101   4,078     14,566      52
+ 23     213,770   9,748    193,866   5,357     44,373      84    213,790   5,110    150,726  11,822     41,981      88
+ 24      18,070   1,610     13,503   2,964      5,174      37      9,045   1,936     11,513   3,128      5,174      39
+ 25      80,360   4,264     73,790   3,380     14,837      46     40,190   2,015     57,182   5,356     14,837      52
+ 26      81,890   1,484     75,160   6,128     16,606      60     81,910   3,964     75,284  12,362     21,778      60
+ 27     169,540   2,486    154,109   5,102     36,584      65    169,560   3,269    136,770   5,924     32,721      74
+ 28     110,590   7,272    100,974   3,396     22,784      64    110,610   6,488     89,714   4,749     23,474      64
+ 29      29,530     672     36,188   7,642     11,011      38     59,080   6,489     36,073   5,243     10,863      39
+ 30     799,930   1,610    721,538   3,613    106,975      91    799,950   6,663    721,563   6,839    111,827      91
+ 31     101,540   2,900     82,364   3,992     20,111      63    101,560   3,696     72,033   2,515     18,715      65
+ 32      44,290   1,526     36,722   7,859      7,479      52     44,310   4,744     31,991   3,285      7,319      47
+ 33      44,620   1,411     41,647   2,338      8,268      38     44,640   6,505     36,895   5,239      8,640      34
+ 34      19,650     798     28,471   2,319      6,779      26     19,660   2,884     32,680  12,775      6,495      33
+ 35     135,090   1,346    123,129   4,299     25,638      61    135,110   6,049    109,331   8,743     25,625      63
+ 36     190,315     750    305,890   6,301     64,683      69    380,650  21,016    190,818  12,179     95,563      89
+ 37     176,230   1,907    160,174   6,408     37,270      59    176,250   6,110    160,194   5,946     35,414      78
+ 38     268,760   1,553    243,332   3,350     57,292      78    268,780   3,254    216,139   6,091     45,304      78
+ 39     165,070   1,405    150,057   4,115     32,970      78    165,090   5,370    150,244   5,856     34,248      68
+ 40      91,060   1,540     83,364   4,629     17,630      50     91,080   6,807     64,891   9,717     18,887      47
+ 41     272,450   2,000    246,594   2,146     58,071      78    272,470  19,520    191,679   7,223     56,665      76
+ 42     114,220   1,807     92,566   3,884     23,304      64    114,240  11,367     92,629   9,046     22,362      60
+ 43      49,090   3,706     35,253   4,770      8,640      49     49,110  23,593     40,503  18,621      8,640      47
+ 44     322,380   7,343    259,041   5,190     59,981      72    322,400   3,087    259,195   4,297     66,333      88
+ 45      70,380   1,414     50,293   7,144     13,471      50     70,400  10,391     64,779   6,424     16,054      52
+ 46     422,880   2,734    382,123   3,853     79,512      91    422,900   3,955          -       -     86,586      81
+ 47     136,590   2,612    124,329   4,984     23,477      74     68,305   1,473          -       -     26,289      78
+ 48      35,830   1,594     26,029   2,962      6,143      26     17,925   2,431          -       -      6,143      25
+ 49      53,340     986     54,777   5,134     19,851      51    106,700  13,050          -       -     20,740      52
+ 50     382,710   3,068    346,008   4,265     70,625      91    382,730   4,724          -       -     78,781      81
+ 51     613,450   1,681    553,642   5,043    137,787      87    613,470   2,853          -       -     95,627      90
+ 52      83,910   1,457     77,041   5,552     18,299      48     83,930   3,029          -       -     17,419      55
+ 53      86,670   2,197     79,506   5,201     14,632      65     86,690   7,126          -       -     15,213      65
+ 54      56,230   3,630     46,234   9,339      9,342      52     56,250   7,851          -       -      9,342      52
+ 55     107,150   2,035     97,974   7,339     19,457      65    107,170  13,038          -       -     20,056      78
+ 56     575,870   7,354    404,210   4,825    113,806      90    575,890   3,997          -       -    108,621      79
+ 57      61,750   5,247     50,615   3,446      9,534      52     61,770  11,244          -       -     10,988      47
+ 58     402,520   2,035    363,718   2,625     83,489      86    402,540   7,127          -       -     86,342      81
+Sum  10,476,365 159,584  9,466,756 274,344  2,144,906   3,728 11,008,355 406,714  6,414,844 294,984  2,187,520   3,750
 
 
 WHAT THE NUMBERS SAY
@@ -237,13 +270,25 @@ On runs of 80 steps or more the 27B did exactly as well as the 9B, 1 exact and 2
 Single critique didn't beat one-shot on the 9B. It did cut the step 0 and step 1 answers from 16 to 5,
 so the critic catches that lean even if it doesn't land on the right step instead.
 
-Binary search makes the early-step lean worse. A model that leans towards the upper half gets pushed there again
-every round, and 17 runs ended on step 0. When the right half was the lower one, the 27B picked it only 44% of the
-time. That is worse than a coin flip.
+Single critique on the 27B looks better, and the judge is a big part of why. The 9B single critique used a 2B judge.
+When the proposer was within 2 and the critic wasn't, that judge sided with the critic 18 times out of 24. The 27B
+version uses the 9B as judge. In the same situation it kept the proposer 6 times out of 13, and when only the critic
+was right it chose the critic 10 times out of 12. The critic agreed with the proposer in 58 rounds, and the judge
+decided 70. Still, on runs 1 to 45 that only adds up to 2 more within 2 than one-shot 27B, and step 6 gets 1 more.
+
+Binary search is the strangest result. The authors' prompt asks whether the mistake is in the upper half or the
+lower half, and the two models read that very differently. The 9B picked the later half in 230 of its 296 calls.
+When the right step really was in the later half it kept it 95% of the time, but when it was in the earlier half
+it kept it only 20% of the time, and it lost the right step in round 1 on 32 runs. The 27B did the mirror image.
+It kept the earlier half 84% of the time when that was right and the later half only 44% of the time.
+Because most labels are early, you'd expect the 27B's lean to pay off. It didn't, because it overshoots and ends
+on step 0, which is the task itself and never the answer. The 9B's lean happens to land near the label on short runs,
+which gives it 14 within 2 under 30 steps. Neither model is searching. Each one is mostly following its own
+preference for one side.
 
 Long runs are where reading time matters most, and they are where every method fails. The professor asked us to beat
-binary search on runs of 80 steps or more. That bar is 0 exact and 2 within 2, and nothing we have clears it
-by more than one run.
+binary search on runs of 80 steps or more. On the 27B that bar is 0 exact and 2 within 2, and on the 9B it is
+0 exact and 1 within 2. Nothing we have clears either by more than one run.
 
 
 THE MODELS
@@ -318,6 +363,9 @@ which asks for "the most critical mistake" and gives no definition.
 The question. One-shot and single critique's proposer ask for "the first step where the run went wrong", while their
 system prompts ask for the decisive step. Asking for the first step may feed the step 0 and step 1 answers.
 
+The judge. Single critique on the 9B is judged by the 2B. On the 27B it is judged by the 9B. Some of the gap between
+the two single critique results may come from the judge alone.
+
 The seeds. Four methods start from 41 or 42. Standard debate starts from 50.
 
 The ±2 hint. No method tells the model it will be scored within 2. That one at least is the same everywhere.
@@ -349,11 +397,14 @@ see, which may explain why standard debate found nothing on runs of 80 steps or 
 Prover-estimator debate cuts off run 14. Its 31,201 tokens don't fit the 24,576-token window the 3.6 estimate gives.
 Setting the estimate to 2.5 in its notebook would fix it.
 
-One-shot and single critique fit every run. On the 9B runs, which used 3.6, run 14's reply room dropped to about
-1,567 tokens. The qwen3.8 notebooks use 2.5, which gives every reply its full room.
+One-shot 9B, single critique 9B and one-shot 27B ran before the fix. Their run 14 window came out at 32,768 tokens,
+so the reply room dropped to about 1,567 tokens and some long replies were cut. Single critique 27B ran after the
+fix. Its run 14 window was 40,960 tokens, so every reply had its full room.
 
-Binary search on the 27B cut nothing. Seven runs needed windows above 65,536 tokens, runs 8, 15, 30, 46, 51, 56 and
-58, so binary search on those runs only works on Kaggle.
+Single critique 27B needed windows above 65,536 tokens on runs 8, 15, 20, 30, 36 and 44.
+
+Binary search cut nothing on either model. Both needed windows above 65,536 tokens on the same seven runs,
+8, 15, 30, 46, 51, 56 and 58. So binary search, and single critique 27B, only work on Kaggle for those runs.
 
 
 EACH NOTEBOOK
@@ -365,19 +416,23 @@ Notebook                          Models                          Size estimate 
 One-Shot-Kaggle                   qwen3.5:9b                      3.6            no         no            no                in
 One-Shot-Qwen38-Kaggle            qwen3.8:27b                     2.5            10.5 h     yes           no                in
 Single-Critique-Kaggle            qwen3.5:9b, judge qwen3.5:2b    3.6            no         no            no                in
-Single-Critique-Qwen38-Kaggle     qwen3.8:27b, judge qwen3.5:9b   2.5            10.5 h     yes           yes               not yet
+Single-Critique-Qwen38-Kaggle     qwen3.8:27b, judge qwen3.5:9b   2.5            10.5 h     yes           yes               45 of 58
 Standard-Debate-Kaggle            qwen3.5:9b, judge qwen3.5:2b    own rule       no         no            no                totals only
 Prover-Estimator-Debate-Kaggle    qwen3.5:9b, judge qwen3.5:2b    3.6            10.5 h     no            no                not yet
-Binary-Search-Kaggle              qwen3.5:9b                      2.5            no         no            yes               not yet
+Binary-Search-Kaggle              qwen3.5:9b                      2.5            no         no            yes               in
 Binary-Search-Qwen38-Kaggle       qwen3.8:27b                     2.5            10.5 h     yes           yes               in
 
 The stop time keeps a notebook from starting new runs late in Kaggle's 12-hour session, so it can still save its logs.
 The memory check loads the 27B model before the first run and stops the notebook if the model doesn't fit on the GPU.
 Download retries try the Who&When download again if Kaggle's network drops for a moment.
 
+Single critique 27B loads two models. On 12 of its 45 runs the 9B judge didn't fit fully on the GPU and ran 76% or
+88% on it, with the rest on the CPU. That slows those runs down.
+
 
 STILL MISSING
 -------------
+Runs 46 to 58 for single critique on qwen3.8, which the notebook didn't reach before its stop time.
 Per-run logs for standard debate, so it can join the per-run tables.
-Results for prover-estimator debate, single critique on qwen3.8, and binary search on qwen3.5:9b.
+Results for prover-estimator debate.
 Standard debate and prover-estimator debate on qwen3.8, which have no notebooks yet.
