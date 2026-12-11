@@ -1,9 +1,0 @@
-ICML style paper
-8 or 9 pages 
-what
-why
-sota
-contribution
-results
-
-title and name
